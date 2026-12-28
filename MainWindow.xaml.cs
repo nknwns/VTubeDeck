@@ -36,6 +36,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         try { if (File.Exists(path)) cfg = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(path)) ?? new(); } catch { MessageBox.Show("Не удалось прочитать настройки."); }
         if (cfg.ContainsKey("x")) { Left = int.Parse(cfg["x"]); Top = int.Parse(cfg["y"]); }
+        LoadGroups();
         Width = SizeOf("deckWidth", 680);
         Height = SizeOf("deckHeight", 525);
         Sidebar.Width = new GridLength(SizeOf("sidebar", 175));
@@ -103,7 +104,17 @@ public partial class MainWindow : Window
     void TogglePin(object s, RoutedEventArgs e) => SetPin(!Topmost);
     void Filter(object s, TextChangedEventArgs e)
     {
-        if (Cards != null && ModelCards != null) Highlight(s == ModelSearch);
+        if (Cards == null || ModelCards == null) return;
+        if (s == ModelSearch) ModelScroll.ScrollToTop();
+        Highlight(s == ModelSearch);
+    }
+
+    readonly List<Grid> orderedModels = new();
+    void ClearModelFilters(object sender, RoutedEventArgs e)
+    {
+        modelGroups.Clear();
+        CommitGroups(true);
+        ModelScroll.ScrollToTop();
     }
 
     void Highlight(bool left)
@@ -112,8 +123,45 @@ public partial class MainWindow : Window
         var panel = left ? ModelCards : Cards;
         (left ? ModelHint : Hint).Visibility = input.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;
         var terms = CardSearch.Terms(input.Text);
-        foreach (Grid card in panel.Children)
-            card.Opacity = CardSearch.Matches((string)card.Tag, terms) ? 1 : 0.24;
+        var visible = 0;
+        var group = Group(left);
+        if (left)
+        {
+            ModelCards.Children.Clear();
+            HiddenModels.Children.Clear();
+            foreach (var card in orderedModels)
+            {
+                var tile = (Tile)card.Tag;
+                var match = CardSearch.Matches(CardSearch.Normalize(DisplayLabel(tile)), terms);
+                bool hidden = !group.Accept(tile.Key);
+                bool extra = hidden && match && terms.Length > 0;
+                card.Visibility = match && (!hidden || extra) ? Visibility.Visible : Visibility.Collapsed;
+                (extra ? HiddenModels : ModelCards).Children.Add(card);
+                if (match && !hidden) visible++;
+            }
+            int extras = HiddenModels.Children.Count;
+            HiddenSection.Visibility = extras > 0 ? Visibility.Visible : Visibility.Collapsed;
+            HiddenTitle.Text = $"Скрыты фильтром · {extras}";
+            NoTagHits.Visibility = visible == 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (orderedModels.Count > 0) ModelEmpty.Text = visible + extras == 0 ? "Нет совпадений" : "";
+        }
+        else
+        {
+            foreach (Grid card in panel.Children)
+            {
+                var tile = (Tile)card.Tag;
+                var hit = CardSearch.Matches(CardSearch.Normalize(DisplayLabel(tile)), terms);
+                var show = group.Accept(tile.Key);
+                card.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+                card.Opacity = hit ? 1 : 0.24;
+                if (show) visible++;
+            }
+            if (panel.Children.Count > 0) Empty.Text = visible == 0 ? "Нет совпадений" : "";
+        }
+        var badge = left ? ModelCount : ActionCount;
+        int count = group.Selected.Count + (group.Untagged ? 1 : 0);
+        badge.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ((TextBlock)badge.Child).Text = count.ToString();
     }
     ContextMenu NewMenu() => new() { Style = (Style)FindResource("PopupMenu") };
     static class MenuIcons
@@ -288,7 +336,9 @@ public partial class MainWindow : Window
     void Draw()
     {
         ResizeCards();
+        orderedModels.Clear();
         ModelCards.Children.Clear();
+        HiddenModels.Children.Clear();
         ModelEmpty.Text = models.Count > 0 ? "" : api == null ? "Проверьте API VTube Studio" : "Нет моделей";
         Cards.Children.Clear();
         DrawList(models, true); DrawList(actions, false);
@@ -296,7 +346,7 @@ public partial class MainWindow : Window
     void DrawList(List<Tile> list, bool left)
     {
         if (!left) Empty.Text = list.Count > 0 ? "" : api == null ? "Запустите VTube Studio и включите API плагинов" : current != "" ? "Нет выражений или горячих клавиш" : "Выберите модель слева";
-        foreach (var t in list)
+        foreach (var t in list.OrderBy(t => Group(left).Rank(t.Key)))
         {
             var name = DisplayLabel(t);
             var stack = new StackPanel();
@@ -310,15 +360,22 @@ public partial class MainWindow : Window
                 var row = new DockPanel { Height = 32, Margin = new Thickness(7, 0, 7, 0) };
                 row.Children.Add(new CheckBox
                 {
-                    IsChecked = t.Active, IsHitTestVisible = false, Focusable = false,
-                    VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0,0,10,0),
-                    Foreground = b.Foreground, Background = b.Background,
+                    IsChecked = t.Active,
+                    IsHitTestVisible = false,
+                    Focusable = false,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 0, 10, 0),
+                    Foreground = b.Foreground,
+                    Background = b.Background,
                     Template = (ControlTemplate)FindResource("EmotionCheck")
                 });
                 row.Children.Add(new TextBlock
                 {
-                    Text = name, VerticalAlignment = VerticalAlignment.Center, FontSize = 15,
-                    FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis
+                    Text = name,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    FontSize = 15,
+                    FontWeight = FontWeights.SemiBold,
+                    TextTrimming = TextTrimming.CharacterEllipsis
                 });
                 stack.Children.Add(row);
             }
@@ -334,9 +391,13 @@ public partial class MainWindow : Window
             System.Windows.Automation.AutomationProperties.SetName(b, name);
             b.SizeChanged += (_, _) => stack.Width = Math.Max(1, b.ActualWidth - 11);
             b.Click += async (_, _) => { if (left && t.Active) return; while (busy && Deck.IsEnabled) await Task.Delay(30); if (Deck.IsEnabled && api != null && list == (left ? models : actions)) await Run(t); };
-            var card = new Grid { Tag = CardSearch.Normalize(name) };
+            var card = new Grid { Tag = t };
             card.Children.Add(b);
             var menu = b.ContextMenu = NewMenu();
+            var pinned = Group(left).Pins.Contains(t.Key);
+            if (pinned) card.Children.Add(new Border { Background = accent, CornerRadius = new CornerRadius(7), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false, Child = new TextBlock { Text = "●", FontSize = 10, Margin = new Thickness(3, 0, 3, 1), Foreground = Brushes.White } });
+            Add(menu, pinned ? "Открепить" : "Закрепить", Geometry.Parse("M2,14 L7,9 M4,6 L10,12 10,9 14,5 11,2 7,6 Z"), () => TogglePin(left, t));
+            Add(menu, "Теги…", Geometry.Parse("M1,1 H8 L15,8 8,15 1,8 Z M4,5 H6"), () => Manage(left, t));
             Add(menu, "Переименовать", MenuIcons.Edit, () =>
                 Dispatcher.InvokeAsync(() => Rename(card, b, t), System.Windows.Threading.DispatcherPriority.Input));
             if (!left) Add(menu, "Сменить цвет…", MenuIcons.Color, () => ChooseColor(t));
@@ -347,7 +408,7 @@ public partial class MainWindow : Window
                 if (dlg.ShowDialog() == true) { cfg[t.Key] = dlg.FileName; cache.Remove(t.Key); Save(); Draw(); }
             });
             Add(menu, "Сбросить оформление", MenuIcons.Reset, () => { cfg.Remove("name" + t.Key); cfg.Remove("color" + t.Key); cfg.Remove(t.Key); cache.Remove(t.Key); Save(); Draw(); });
-            (left ? ModelCards : Cards).Children.Add(card);
+            if (left) orderedModels.Add(card); else Cards.Children.Add(card);
         }
         Highlight(left);
     }

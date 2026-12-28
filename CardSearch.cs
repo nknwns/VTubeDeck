@@ -11,7 +11,32 @@ static class CardSearch
         Normalize(text).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
 
     internal static bool Matches(string name, string[] terms) =>
-        terms.All(term => name.Contains(term, StringComparison.Ordinal) || NearSubstring(name, term));
+        terms.All(term => Hit(name, term) || CrossScript(name, term));
+
+    static bool Hit(string name, string term) => name.Contains(term, StringComparison.Ordinal) || NearSubstring(name, term);
+
+    const string Russian = "АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ";
+    static readonly string[] Latin = "A B V G D E ZH Z I Y K L M N O P R S T U F H TS CH SH SHCH - Y - E YU YA".Split();
+
+    static string Roman(string text)
+    {
+        var result = new System.Text.StringBuilder();
+        foreach (var ch in text)
+        {
+            var i = Russian.IndexOf(ch);
+            if (i < 0) result.Append(ch);
+            else if (Latin[i] != "-") result.Append(Latin[i]);
+        }
+        return result.ToString().Replace("KH", "H").Replace('W', 'V');
+    }
+
+    static bool CrossScript(string name, string term)
+    {
+        if (!(term.Any(Russian.Contains) && name.Any(char.IsAsciiLetter) ||
+              name.Any(Russian.Contains) && term.Any(char.IsAsciiLetter))) return false;
+        var query = Roman(term);
+        return query.Length > 0 && Hit(Roman(name), query);
+    }
 
     // Optimal string alignment distance. A free prefix and suffix allow partial names.
     static bool NearSubstring(string name, string term)

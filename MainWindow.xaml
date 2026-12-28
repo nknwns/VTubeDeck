@@ -72,20 +72,44 @@
  <TextBlock x:Name="Status" Text="Подключение…" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
  </DockPanel>
  <Grid Margin="0,6,0,0">
- <Grid.ColumnDefinitions><ColumnDefinition x:Name="Sidebar" Width="175" MinWidth="94" MaxWidth="330"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*" MinWidth="270"/></Grid.ColumnDefinitions>
+ <Grid.ColumnDefinitions><ColumnDefinition x:Name="Sidebar" Width="175" MinWidth="152" MaxWidth="330"/><ColumnDefinition Width="11"/><ColumnDefinition Width="*" MinWidth="270"/></Grid.ColumnDefinitions>
  <GridSplitter Grid.Column="1" Background="#36394C" Width="6" HorizontalAlignment="Center" ResizeBehavior="PreviousAndNext" ResizeDirection="Columns" Cursor="SizeWE" DragCompleted="SplitDone"/>
 
  <DockPanel Grid.Column="0">
- <TextBlock Text="Модели" FontSize="15" FontWeight="SemiBold" Margin="6,1,0,6" DockPanel.Dock="Top"/>
+ <DockPanel DockPanel.Dock="Top" Margin="3,0,3,4">
+ <Button DockPanel.Dock="Right" Style="{StaticResource Tool}" Tag="Model" Click="Filters" ToolTip="Фильтр по тегам">
+ <Grid><Path Stroke="#CBC5FF" StrokeThickness="1.5" StrokeLineJoin="Round" Data="M1,2 H15 L10,8 V13 L6,15 V8 Z"/>
+ <Border x:Name="ModelCount" Background="#7455CA" CornerRadius="7" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-4,-5,0" Padding="3,0" Visibility="Collapsed"><TextBlock FontSize="10" Foreground="White"/></Border></Grid></Button>
+ <Button DockPanel.Dock="Right" Style="{StaticResource Tool}" Tag="Model" Click="Tags" ToolTip="Управление тегами"><Path Stroke="#CBC5FF" StrokeThickness="1.5" StrokeLineJoin="Round" Data="M1,1 H8 L15,8 8,15 1,8 Z M4,5 H6"/></Button>
+ <TextBlock Text="Модели" FontSize="15" FontWeight="SemiBold" Margin="3,0" VerticalAlignment="Center"/>
+ </DockPanel>
  <Border DockPanel.Dock="Top" CornerRadius="9" Background="#232631" Margin="3" Padding="9,7">
  <DockPanel><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE721;" Foreground="#A5AEC7" VerticalAlignment="Center" Margin="0,0,7,0"/>
  <Grid><TextBlock x:Name="ModelHint" Text="Поиск" Foreground="#A5AEC7" IsHitTestVisible="False"/>
  <TextBox x:Name="ModelSearch" Background="Transparent" Foreground="White" CaretBrush="White" BorderThickness="0" TextChanged="Filter"/></Grid></DockPanel></Border>
  <Grid><TextBlock x:Name="ModelEmpty" VerticalAlignment="Center" TextAlignment="Center" Foreground="#ACB4CB" TextWrapping="Wrap" Margin="6"/>
- <ScrollViewer x:Name="ModelScroll" VerticalScrollBarVisibility="Auto" Margin="0,5,0,0"><UniformGrid Columns="1" x:Name="ModelCards" VerticalAlignment="Top"/></ScrollViewer></Grid>
+ <ScrollViewer x:Name="ModelScroll" VerticalScrollBarVisibility="Auto" Margin="0,5,0,0"><StackPanel>
+ <UniformGrid Columns="1" x:Name="ModelCards"/>
+ <StackPanel x:Name="HiddenSection" Visibility="Collapsed">
+ <TextBlock x:Name="NoTagHits" Text="В выбранных тегах ничего не найдено" TextWrapping="Wrap" Foreground="#ACB4CB" Margin="6,10" TextAlignment="Center"/>
+ <Border BorderThickness="0,1,0,0" BorderBrush="#484B60" Padding="0,8,0,3" Margin="3,7,3,0">
+ <TextBlock x:Name="HiddenTitle" Foreground="#CBC5FF" FontSize="11" TextWrapping="Wrap" TextAlignment="Center"/>
+ </Border>
+ <UniformGrid Columns="1" x:Name="HiddenModels">
+ <UniformGrid.Resources><Style TargetType="Grid"><Setter Property="Opacity" Value=".68"/>
+ <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value="1"/></Trigger></Style.Triggers></Style></UniformGrid.Resources>
+ </UniformGrid>
+ <Button Content="Очистить фильтры" Click="ClearModelFilters" Padding="4,7"/>
+ </StackPanel></StackPanel></ScrollViewer></Grid>
  </DockPanel>
  <DockPanel Grid.Column="2">
- <TextBlock Text="Эмоции" FontSize="15" FontWeight="SemiBold" Margin="6,1,0,6" DockPanel.Dock="Top"/>
+ <DockPanel DockPanel.Dock="Top" Margin="3,0,3,4">
+ <Button DockPanel.Dock="Right" Style="{StaticResource Tool}" Tag="Action" Click="Filters" ToolTip="Фильтр по тегам">
+ <Grid><Path Stroke="#CBC5FF" StrokeThickness="1.5" StrokeLineJoin="Round" Data="M1,2 H15 L10,8 V13 L6,15 V8 Z"/>
+ <Border x:Name="ActionCount" Background="#7455CA" CornerRadius="7" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-4,-5,0" Padding="3,0" Visibility="Collapsed"><TextBlock FontSize="10" Foreground="White"/></Border></Grid></Button>
+ <Button DockPanel.Dock="Right" Style="{StaticResource Tool}" Tag="Action" Click="Tags" ToolTip="Управление тегами"><Path Stroke="#CBC5FF" StrokeThickness="1.5" StrokeLineJoin="Round" Data="M1,1 H8 L15,8 8,15 1,8 Z M4,5 H6"/></Button>
+ <TextBlock Text="Эмоции" FontSize="15" FontWeight="SemiBold" Margin="3,0" VerticalAlignment="Center"/>
+ </DockPanel>
  <Border DockPanel.Dock="Top" CornerRadius="9" Background="#232631" Margin="3" Padding="9,7">
  <DockPanel><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE721;" Foreground="#A5AEC7" VerticalAlignment="Center" Margin="0,0,7,0"/>
  <Grid><TextBlock x:Name="Hint" Text="Поиск" Foreground="#A5AEC7" IsHitTestVisible="False"/>
@@ -94,6 +118,13 @@
  <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" Margin="0,5,0,0"><UniformGrid Columns="4" x:Name="Cards" VerticalAlignment="Top"/></ScrollViewer></Grid>
  </DockPanel>
  </Grid></DockPanel>
+ <Grid x:Name="Shade" Visibility="Collapsed" Background="#9910141D" MouseDown="Dismiss">
+ <Border Width="350" HorizontalAlignment="Center" VerticalAlignment="Center" Background="#20232F" CornerRadius="14" Padding="12" Margin="12" BorderBrush="#484B60" BorderThickness="1">
+ <DockPanel>
+ <DockPanel DockPanel.Dock="Top"><Button DockPanel.Dock="Right" Content="✕" Click="CloseTags" Style="{StaticResource Tool}"/><TextBlock x:Name="Caption" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="6" FontWeight="SemiBold" FontSize="15"/></DockPanel>
+ <StackPanel DockPanel.Dock="Top" x:Name="Commands"/>
+ <ScrollViewer VerticalScrollBarVisibility="Auto" x:Name="TagScroll"><StackPanel x:Name="Rows"/></ScrollViewer>
+ </DockPanel></Border></Grid>
  <Border x:Name="Overlay" Background="#CE11131E" Visibility="Collapsed">
  <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
  <TextBlock x:Name="Progress" FontSize="17" FontWeight="SemiBold" Foreground="White" TextAlignment="Center" TextWrapping="Wrap" Margin="12"/>
