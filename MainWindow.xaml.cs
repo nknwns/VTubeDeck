@@ -201,6 +201,14 @@ public partial class MainWindow : Window
         Section("Эмоции", "С превью", "Цветные названия", Compact, Mode);
     }
 
+    void SupportClick(object sender, RoutedEventArgs e) => Support();
+    void Support()
+    {
+        const string url = "https://www.donationalerts.com/r/ocean_chan";
+        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+        catch { MessageBox.Show(this, "Не удалось открыть браузер. Ссылка для поддержки: " + url, "DonationAlerts"); }
+    }
+
     void Options(object s, RoutedEventArgs e)
     {
         var m = NewMenu();
@@ -214,6 +222,7 @@ public partial class MainWindow : Window
         Add(m, "Обновить превью моделей", MenuIcons.Refresh, RefreshIcons);
         Add(m, "Подключиться заново", MenuIcons.Refresh, () => { api?.Dispose(); api = null; denied = false; });
         Add(m, $"Проверить обновления · v{AppVersion}", MenuIcons.Download, Updates);
+        Add(m, "Сказать спасибо", (Geometry)FindResource("Heart"), Support);
         m.IsOpen = true;
     }
     async void Updates()
