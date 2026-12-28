@@ -35,7 +35,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         try { if (File.Exists(path)) cfg = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(path)) ?? new(); } catch { MessageBox.Show("Не удалось прочитать настройки."); }
-        if (cfg.ContainsKey("width")) { Width = int.Parse(cfg["width"]); Height = int.Parse(cfg["height"]); Left = int.Parse(cfg["x"]); Top = int.Parse(cfg["y"]); }
+        if (cfg.ContainsKey("x")) { Width = SizeOf("compact", 292); Left = int.Parse(cfg["x"]); Top = int.Parse(cfg["y"]); }
         SetPin(cfg.ContainsKey("pin"));
         tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
         tray.Text = "VTube Deck";
@@ -54,15 +54,15 @@ public partial class MainWindow : Window
         {
             var p = PointToScreen(new Point(40, 20));
             if (!F.Screen.AllScreens.Any(s => s.WorkingArea.Contains((int)p.X, (int)p.Y))) Restore(true);
-            Open(false);
-            while (!exit) { if (IsVisible && !busy && !denied) await Run(null); await Task.Delay(1800); }
+            PreviewKeyDown += (_, e) => { if (editor == null && expanded && e.Key == Key.Escape) Back(this, e); };
+            while (!exit) { if (IsVisible && editor == null && !busy && !denied) await Run(null); await Task.Delay(1800); }
         };
     }
     void Save()
     {
         try
         {
-            if (IsLoaded) { cfg["width"] = ((int)Width).ToString(); cfg["height"] = ((int)Height).ToString(); cfg["x"] = ((int)Left).ToString(); cfg["y"] = ((int)Top).ToString(); }
+            if (IsLoaded) { Remember(); cfg["x"] = ((int)Left).ToString(); cfg["y"] = ((int)Top).ToString(); }
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(cfg));
             File.Move(path + ".tmp", path, true);
@@ -80,27 +80,73 @@ public partial class MainWindow : Window
         }
         Topmost = true; Activate(); Topmost = pin.Checked; Search.Focus();
     }
-    void Open(bool tab) { emotions = tab; Restore(); Search.Clear(); Scroll.ScrollToTop(); Draw(); }
+    bool expanded;
+    Vector shift;
+    int SizeOf(string key, int fallback) => int.TryParse(cfg.GetValueOrDefault(key), out var n) ? n : fallback;
+    void Remember()
+    {
+        cfg[expanded ? "width" : "compact"] = ((int)ActualWidth).ToString();
+        if (expanded) cfg["height"] = ((int)ActualHeight).ToString();
+    }
+    void LayoutMode(bool full)
+    {
+        if (expanded == full) return;
+        Remember();
+        expanded = full;
+        var r = F.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle).WorkingArea;
+        var transform = PresentationSource.FromVisual(this)!.CompositionTarget.TransformFromDevice;
+        var a = transform.Transform(new Point(r.Left, r.Top));
+        var b = transform.Transform(new Point(r.Right, r.Bottom));
+        MaxWidth = full ? 720 : 440;
+        MinWidth = full ? 340 : 260;
+        MaxHeight = full ? 950 : 144;
+        MinHeight = full ? 280 : 144;
+        Width = Math.Clamp(SizeOf(full ? "width" : "compact", full ? 420 : 292), MinWidth, Math.Max(MinWidth, Math.Min(MaxWidth, b.X - a.X)));
+        Height = full ? Math.Clamp(SizeOf("height", 525), 280, Math.Max(280, Math.Min(950, b.Y - a.Y))) : 144;
+        var origin = new Point(Left, Top);
+        var target = full ? origin : origin - shift;
+        Left = Math.Max(a.X, Math.Min(target.X, b.X - Width));
+        Top = Math.Max(a.Y, Math.Min(target.Y, b.Y - Height));
+        shift = full ? new Point(Left, Top) - origin : default;
+        Home.Visibility = full ? Visibility.Collapsed : Visibility.Visible;
+        Workspace.Visibility = full ? Visibility.Visible : Visibility.Collapsed;
+    }
+    void Back(object s, RoutedEventArgs e) { LayoutMode(false); Cards.Children.Clear(); }
+    void Flip(object s, RoutedEventArgs e) => Open(!emotions);
+    void Open(bool tab)
+    {
+        emotions = tab;
+        Restore();
+        LayoutMode(true);
+        Heading.Text = tab ? "Эмоции" : "Модели";
+        Other.Content = tab ? "Модели  →" : "Эмоции  →";
+        Search.Clear();
+        Scroll.ScrollToTop();
+        Draw();
+        Search.Focus();
+    }
     void Switch(object s, RoutedEventArgs e) => Open(s == Actions);
     void HideClick(object s, RoutedEventArgs e) => Hide();
     void Drag(object s, MouseButtonEventArgs e) { if (e.LeftButton == MouseButtonState.Pressed) DragMove(); }
-    void SetPin(bool value) { Topmost = pin.Checked = value; Pin.Background = value ? accent : panel; if (value) cfg["pin"] = "1"; else cfg.Remove("pin"); }
+    void SetPin(bool value) { Topmost = pin.Checked = value; Pin.Background = value ? accent : Brushes.Transparent; if (value) cfg["pin"] = "1"; else cfg.Remove("pin"); }
     void TogglePin(object s, RoutedEventArgs e) => SetPin(!Topmost);
     void Filter(object s, TextChangedEventArgs e) { if (Cards != null) { Scroll.ScrollToTop(); Draw(); } }
-    static void Add(ContextMenu menu, string label, Action act)
+    ContextMenu NewMenu() => new() { Style = (Style)FindResource("PopupMenu") };
+    void Add(ContextMenu menu, string label, string icon, Action act)
     {
-        var item = new MenuItem { Header = label }; item.Click += (_, _) => act(); menu.Items.Add(item);
+        var item = new MenuItem { Header = label, Tag = icon, Style = (Style)FindResource("PopupItem") }; item.Click += (_, _) => act(); menu.Items.Add(item);
     }
+    static readonly Version AppVersion = Version.Parse(typeof(MainWindow).Assembly.GetName().Version!.ToString(3));
     void Options(object s, RoutedEventArgs e)
     {
-        var m = new ContextMenu();
-        Add(m, "Папка Live2DModels…", () =>
+        var m = NewMenu();
+        Add(m, "Папка Live2DModels…", "", () =>
         {
             var dlg = new Microsoft.Win32.OpenFolderDialog();
             if (dlg.ShowDialog() == true) { cfg["folder"] = dlg.FolderName; cache.Clear(); Save(); Draw(); }
         });
-        Add(m, "Подключиться заново", () => { api?.Dispose(); api = null; denied = false; });
-        Add(m, "Проверить обновления · v1.0.0", Updates);
+        Add(m, "Подключиться заново", "", () => { api?.Dispose(); api = null; denied = false; });
+        Add(m, $"Проверить обновления · v{AppVersion}", "", Updates);
         m.IsOpen = true;
     }
     async void Updates()
@@ -108,9 +154,9 @@ public partial class MainWindow : Window
         try
         {
             using var http = new HttpClient();
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("VTubeDeck/1.0");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd($"VTubeDeck/{AppVersion}");
             var tag = JsonNode.Parse(await http.GetStringAsync("https://api.github.com/repos/nknwns/VTubeDeck/releases/latest"))!["tag_name"]!.ToString();
-            if (Version.Parse(tag.TrimStart('v')) <= new Version(1, 0, 0)) { MessageBox.Show("Установлена последняя версия.", "VTube Deck"); return; }
+            if (Version.Parse(tag.TrimStart('v')) <= AppVersion) { MessageBox.Show("Установлена последняя версия.", "VTube Deck"); return; }
             if (MessageBox.Show($"Доступна {tag}. Открыть страницу загрузки?", "VTube Deck", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
         }
         catch { if (MessageBox.Show("Проверка не удалась. Открыть релизы?", "VTube Deck", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return; }
@@ -135,9 +181,49 @@ public partial class MainWindow : Window
         }
         catch { return null; }
     }
+    TextBox? editor;
+    void Rename(Grid card, Button button, Tile tile)
+    {
+        if (!card.IsLoaded || editor != null) return;
+        var input = editor = new TextBox {
+            Text = DisplayLabel(tile), Foreground = Brushes.White, Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0), CaretBrush = Brushes.White, SelectionBrush = accent,
+            SelectionOpacity = 0.45, TextAlignment = TextAlignment.Center, Padding = new Thickness(1,2,1,2)
+        };
+        var frame = new Border {
+            Child = input, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(5),
+            Background = Background, BorderBrush = Brushes.MediumPurple, BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6)
+        };
+        void Finish(bool commit)
+        {
+            if (editor != input) return;
+            editor = null;
+            card.Children.Remove(frame);
+            button.IsEnabled = true;
+            var text = input.Text.Trim();
+            if (commit && text.Length > 0) {
+                cfg["name" + tile.Key] = text;
+                if (tile.Kind == "model" && tile.Active) Status.Text = text;
+                Save();
+                Draw();
+            }
+        }
+        input.PreviewKeyDown += (_, e) => {
+            if (e.Key is not (Key.Enter or Key.Escape)) return;
+            e.Handled = true;
+            Finish(e.Key == Key.Enter);
+            Search.Focus();
+        };
+        input.LostKeyboardFocus += (_, _) => Finish(false);
+        button.IsEnabled = false;
+        card.Children.Add(frame);
+        input.Focus();
+        input.SelectAll();
+    }
     void Draw()
     {
-        Models.Background = emotions ? panel : accent; Actions.Background = emotions ? accent : panel;
+        if (!expanded) return;
         Hint.Visibility = Search.Text == "" ? Visibility.Visible : Visibility.Hidden;
         Cards.Children.Clear();
         var list = emotions ? actions : models;
@@ -156,19 +242,18 @@ public partial class MainWindow : Window
             System.Windows.Automation.AutomationProperties.SetName(b, name);
             b.SizeChanged += (_, _) => stack.Width = Math.Max(1, b.ActualWidth - 11);
             b.Click += async (_, _) => { if (!busy && api != null) await Run(t); };
-            var menu = b.ContextMenu = new();
-            Add(menu, "Переименовать…", () =>
-            {
-                var label = Microsoft.VisualBasic.Interaction.InputBox("Название", "VTube Deck", name).Trim();
-                if (label != "") { cfg["name" + t.Key] = label; Save(); Draw(); }
-            });
-            Add(menu, "Выбрать превью…", () =>
+            var card = new Grid();
+            card.Children.Add(b);
+            var menu = b.ContextMenu = NewMenu();
+            Add(menu, "Переименовать", "", () =>
+                Dispatcher.InvokeAsync(() => Rename(card, b, t), System.Windows.Threading.DispatcherPriority.Input));
+            Add(menu, "Выбрать превью…", "", () =>
             {
                 var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "Изображения|*.png;*.jpg;*.jpeg;*.bmp" };
                 if (dlg.ShowDialog() == true) { cfg[t.Key] = dlg.FileName; cache.Remove(t.Key); Save(); Draw(); }
             });
-            Add(menu, "Сбросить оформление", () => { cfg.Remove("name" + t.Key); cfg.Remove(t.Key); cache.Remove(t.Key); Save(); Draw(); });
-            Cards.Children.Add(b);
+            Add(menu, "Сбросить оформление", "", () => { cfg.Remove("name" + t.Key); cfg.Remove(t.Key); cache.Remove(t.Key); Save(); Draw(); });
+            Cards.Children.Add(card);
         }
     }
     static string S(JsonNode? n, string k) => n?[k]?.ToString() ?? "";
@@ -241,16 +326,16 @@ public partial class MainWindow : Window
                     }
                 }
             }
+            Dot.Fill = Brushes.Aquamarine;
             current = loaded?.Id ?? "";
-            if (!models.SequenceEqual(next) || !actions.SequenceEqual(buttons) || models.Count == 0) { models = next; actions = buttons; Draw(); }
-            if (DateTime.Now > until || tile != null) Status.Text = "●  " + (loaded == null ? "Подключено · выберите модель" : DisplayLabel(loaded));
+            if (editor == null && (!models.SequenceEqual(next) || !actions.SequenceEqual(buttons) || models.Count == 0)) { models = next; actions = buttons; Draw(); }
+            if (DateTime.Now > until || tile != null) Status.Text = loaded == null ? "Нет активной модели" : DisplayLabel(loaded);
         }
         catch (Exception e)
         {
             if (e is InvalidOperationException && !denied && tile != null) { Status.Text = e.Message; until = DateTime.Now.AddSeconds(4); }
-            else { api?.Dispose(); api = null; models.Clear(); actions.Clear(); Draw(); Status.Text = denied ? "Нет разрешения · меню → Подключиться заново" : e is InvalidOperationException ? e.Message : "Ожидание VTube Studio · порт 8001"; }
+            else { api?.Dispose(); api = null; Dot.Fill = Brushes.DarkGray; models.Clear(); actions.Clear(); Draw(); Status.Text = denied ? "Нет разрешения · меню → Подключиться заново" : e is InvalidOperationException ? e.Message : "Нет связи с VTube Studio"; }
         }
         finally { busy = false; }
     }
 }
-
