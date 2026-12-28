@@ -21,7 +21,7 @@ sealed class Studio : IDisposable
 
     public async Task<JsonNode> Call(string method, object? data = null)
     {
-        using var limit = new CancellationTokenSource(method == "AuthenticationToken" ? 120000 : 10000);
+        using var limit = new CancellationTokenSource(method is "AuthenticationToken" or "ModelLoad" ? 120000 : 10000);
         var id = Guid.NewGuid().ToString("N");
         var payload = JsonSerializer.SerializeToUtf8Bytes(new
         {
