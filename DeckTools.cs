@@ -1,3 +1,4 @@
+using System.Windows.Media.Imaging;
 using System;
 using System.IO;
 using System.Diagnostics;
@@ -87,21 +88,29 @@ public partial class MainWindow
         Lock("Снимок");
         try
         {
-            for (int i = 3; i > 0; i--)
+            do
             {
-                Progress.Text = (target == null ? "Снимок" : "Превью · " + DisplayLabel(target)) + "   " + i;
-                await Task.Delay(1000);
+                for (int i = 3; i > 0; i--)
+                {
+                    Progress.Text = (target == null ? "Снимок" : "Превью · " + DisplayLabel(target)) + "   " + i;
+                    await Task.Delay(1000);
+                    if (exit) return;
+                }
+                Progress.Text = "Получение кадра…";
+                var frame = await Task.Run(CaptureFrame);
                 if (exit) return;
-            }
-            Progress.Text = "Сохранение…";
-            var file = await Task.Run(SaveFrame);
-            if (target != null)
-            {
-                cfg[target.Key] = file;
-                cache.Remove(target.Key);
-                Draw(); Save();
-            }
-            Status.Text = "Сохранено · " + Path.GetFileName(file);
+                var crop = new CropWindow(frame, Photos, target == null ? null : DisplayLabel(target)) { Owner = this };
+                Progress.Text = "Кадрирование";
+                if (crop.ShowDialog() != true || crop.SavedFile is not string file) break;
+                if (target != null)
+                {
+                    cfg[target.Key] = file;
+                    cache.Remove(target.Key);
+                    Draw(); Save();
+                }
+                Status.Text = "Сохранено · " + Path.GetFileName(file);
+                if (!crop.Again) break;
+            } while (!exit);
         }
         catch (Exception e) { Status.Text = e.Message; }
         finally { until = DateTime.Now.AddSeconds(5); Unlock(); }
@@ -109,7 +118,7 @@ public partial class MainWindow
     [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr hwnd, IntPtr dc, uint flags);
     [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr hwnd, out D.Rectangle rect);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
-    static string SaveFrame()
+    static BitmapSource CaptureFrame()
     {
         using var studio = Process.GetProcessesByName("VTube Studio").FirstOrDefault(p => p.MainWindowHandle != IntPtr.Zero);
         var hwnd = studio?.MainWindowHandle ?? IntPtr.Zero;
@@ -125,9 +134,14 @@ public partial class MainWindow
             }
             finally { g.ReleaseHdc(dc); }
         }
-        Directory.CreateDirectory(Photos);
-        var file = Path.Combine(Photos, $"VTS-{DateTime.Now:yyyyMMdd-HHmmss-fff}.png");
-        bitmap.Save(file, D.Imaging.ImageFormat.Png);
-        return file;
+        var data = bitmap.LockBits(rect, D.Imaging.ImageLockMode.ReadOnly, D.Imaging.PixelFormat.Format24bppRgb);
+        try
+        {
+            var result = BitmapSource.Create(rect.Width, rect.Height, 96, 96, PixelFormats.Bgr24, null,
+                data.Scan0, data.Stride * rect.Height, data.Stride);
+            result.Freeze();
+            return result;
+        }
+        finally { bitmap.UnlockBits(data); }
     }
 }

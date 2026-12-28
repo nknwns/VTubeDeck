@@ -1,0 +1,31 @@
+<Window x:Class="VTubeDeck.CropWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="Кадрирование" WindowStartupLocation="CenterOwner" Width="820" Height="575" MinWidth="540" MinHeight="360"
+ WindowStyle="None" Background="#171922" Foreground="White" FontFamily="Segoe UI" ShowInTaskbar="False">
+ <WindowChrome.WindowChrome><WindowChrome CaptionHeight="0" ResizeBorderThickness="6" GlassFrameThickness="0"/></WindowChrome.WindowChrome>
+ <DockPanel Margin="15">
+  <DockPanel DockPanel.Dock="Top" Background="Transparent" MouseLeftButtonDown="Drag" Margin="0,0,0,8">
+   <Button DockPanel.Dock="Right" Content="✕" IsCancel="True" ToolTip="Закрыть без сохранения (Esc)"/>
+   <TextBlock Name="Heading" Text="Кадрирование" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="17" VerticalAlignment="Center"/>
+  </DockPanel>
+  <WrapPanel DockPanel.Dock="Bottom" HorizontalAlignment="Right" Margin="0,8,0,0">
+   <Button Content="Закрыть" IsCancel="True"/>
+   <Button Content="Сохранить и снять ещё" Click="SaveClick" Name="Repeat"/>
+   <Button Content="Сохранить" Click="SaveClick" IsDefault="True" Background="#6754C2"/>
+  </WrapPanel>
+  <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+   <Button DockPanel.Dock="Right" Content="Весь кадр" Click="Reset"/>
+   <TextBlock Name="Dimensions" Foreground="#A5EAD8" VerticalAlignment="Center"/>
+   <TextBlock Text="Выделите область мышью или потяните за края" Margin="14,0" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="#B6BAD1"/>
+  </DockPanel>
+  <Border Background="#10121A" CornerRadius="8">
+   <Grid>
+    <Image Name="Photo" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    <Canvas Name="Board" Background="Transparent" Width="{Binding ActualWidth, ElementName=Photo}" Height="{Binding ActualHeight, ElementName=Photo}"
+      SizeChanged="ResizeBoard" MouseLeftButtonDown="Start" MouseMove="MoveSelection" MouseLeftButtonUp="End" LostMouseCapture="Release">
+     <Path Name="Mask" Fill="#AA090A12"/>
+     <Rectangle Name="Outline" Stroke="#A2FFE8" StrokeThickness="2"/>
+    </Canvas>
+   </Grid>
+  </Border>
+ </DockPanel>
+</Window>

@@ -181,11 +181,30 @@ public partial class MainWindow : Window
         var item = new MenuItem { Header = label, Tag = icon, Style = (Style)FindResource("PopupItem") }; item.Click += (_, _) => act(); menu.Items.Add(item);
     }
     static readonly Version AppVersion = Version.Parse(typeof(MainWindow).Assembly.GetName().Version!.ToString(3));
+    bool SmallModels => cfg.ContainsKey("smallModels");
+    void DisplaySettings()
+    {
+        ShowSheet("Настройки отображения");
+        void Section(string title, string first, string second, bool selected, Action<bool> set)
+        {
+            Rows.Children.Add(new TextBlock { Text = title, Margin = new Thickness(5, 9, 0, 4), Foreground = Brushes.Lavender });
+            var buttons = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 };
+            buttons.Children.Add(Choice(first, () => { set(false); DisplaySettings(); }, !selected));
+            buttons.Children.Add(Choice(second, () => { set(true); DisplaySettings(); }, selected));
+            Rows.Children.Add(buttons);
+        }
+        Section("Модели", "Карточки", "Компактный список", SmallModels, small =>
+        {
+            if (small) cfg["smallModels"] = "1"; else cfg.Remove("smallModels");
+            Draw(); Save();
+        });
+        Section("Эмоции", "С превью", "Цветные названия", Compact, Mode);
+    }
+
     void Options(object s, RoutedEventArgs e)
     {
         var m = NewMenu();
-        Add(m, "Эмоции с превью", Compact ? null : MenuIcons.Check, () => Mode(false));
-        Add(m, "Цветные названия", Compact ? MenuIcons.Check : null, () => Mode(true));
+        Add(m, "Настройки отображения", Geometry.Parse("M1,2 H15 V14 H1 Z M6,2 V14 M6,8 H15"), DisplaySettings);
         Add(m, "Открыть папку снимков", MenuIcons.Folder, OpenPhotos);
         Add(m, "Папка Live2DModels…", MenuIcons.Folder, () =>
         {
@@ -385,8 +404,28 @@ public partial class MainWindow : Window
                 var box = new Border { Height = left ? 76 : 57, CornerRadius = new CornerRadius(8), Background = new SolidColorBrush(Color.FromRgb(54, 57, 76)) };
                 if (img != null) box.Background = new ImageBrush(img) { Stretch = Stretch.UniformToFill };
                 else box.Child = new TextBlock { Text = t.Kind == "model" ? "◈" : t.Kind == "hot" ? "ϟ" : "☺", Foreground = Brushes.Lavender, FontSize = 26, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-                stack.Children.Add(box);
-                stack.Children.Add(new TextBlock { Text = name, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 5, 0, 0) });
+                if (left && SmallModels)
+                {
+                    var row = new DockPanel();
+                    box.Width = box.Height = 32;
+                    box.CornerRadius = new CornerRadius(6);
+                    if (box.Child is TextBlock glyph) glyph.FontSize = 17;
+                    row.Children.Add(box);
+                    row.Children.Add(new TextBlock
+                    {
+                        Text = name,
+                        FontSize = 13,
+                        Margin = new Thickness(8, 0, 3, 0),
+                        VerticalAlignment = VerticalAlignment.Center,
+                        TextTrimming = TextTrimming.CharacterEllipsis
+                    });
+                    stack.Children.Add(row);
+                }
+                else
+                {
+                    stack.Children.Add(box);
+                    stack.Children.Add(new TextBlock { Text = name, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 5, 0, 0) });
+                }
             }
             System.Windows.Automation.AutomationProperties.SetName(b, name);
             b.SizeChanged += (_, _) => stack.Width = Math.Max(1, b.ActualWidth - 11);
