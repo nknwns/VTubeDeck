@@ -1,3 +1,25 @@
+# v1.6.0 — мини-режим, два языка и снимки через Spout2
+
+- **Мини-режим.** Стрелка в заголовке сворачивает пульт в строку с именем модели и числом активных эмоций.
+- **Русский и английский.** Выберите язык при первом запуске или через глобус в заголовке.
+- **Быстрые теги.** Переключайте фильтры в строке поиска. Лупа открывает поиск, Esc возвращает теги. В списке фильтров видны счётчики, а в меню назначения — галочки слева.
+- **Оформление.** Активные эмоции выделены заливкой и меткой. Отдельно регулируется размер текста моделей, эмоций и тегов. Обновлены иконки, подсказки и полосы прокрутки.
+- **Снимки и превью.** В меню «•••» выберите «Сделать снимок». После отсчёта можно обрезать кадр и сохранить PNG с прозрачностью.
+
+### Важно для снимков
+
+Захват окна Windows заменён на Spout2. Включите вывод Spout2 в VTube Studio. Для прозрачности выберите фон Color Picker, чёрный цвет и Transparent in capture. OBS и горячие клавиши не требуются. При нескольких студиях используется первый поток VTubeStudioSpout.
+
+### Обновление
+
+Скачайте **VTubeDeck.exe** для Windows x64, закройте старую версию через трей и замените файл. Настройки сохранятся. EXE без цифровой подписи.
+
+[Инструкция со скриншотами](https://github.com/nknwns/VTubeDeck#readme)
+
+### English
+
+Choose English on first launch or via the globe. This update adds mini mode, quick tag filters, individual font sizes and transparent PNG capture. Enable Spout2 output in VTube Studio. For transparency, use a black Color Picker background with **Transparent in capture** enabled. Exit the old version from the tray and replace VTubeDeck.exe. Windows x64, unsigned.
+
 # v1.5.0 — превью моделей в тегах и поддержка проекта
 
 ## Что нового

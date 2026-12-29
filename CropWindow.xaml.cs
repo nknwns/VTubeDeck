@@ -27,7 +27,7 @@ public partial class CropWindow : Window
         selection = Full;
         InitializeComponent();
         Resources[typeof(Button)] = Application.Current.MainWindow.FindResource(typeof(Button));
-        if (label != null) Heading.Text = "Превью · " + label;
+        if (label != null) Heading.Text = L.T("Превью · ") + label;
         Photo.Source = image;
     }
     void Drag(object sender, MouseButtonEventArgs e) { if (e.LeftButton == MouseButtonState.Pressed) DragMove(); }
@@ -115,6 +115,6 @@ public partial class CropWindow : Window
             Again = sender == Repeat;
             DialogResult = true;
         }
-        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Не удалось сохранить снимок"); }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, L.T("Не удалось сохранить снимок")); }
     }
 }

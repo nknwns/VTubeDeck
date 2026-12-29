@@ -1,9 +1,6 @@
-using System.Windows.Media.Imaging;
 using System;
 using System.IO;
 using System.Diagnostics;
-using System.Linq;
-using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -50,7 +47,7 @@ public partial class MainWindow
             grid.Children.Add(b);
         }
         m.Items.Add(new MenuItem { Header = grid, Style = (Style)FindResource("PopupItem"), StaysOpenOnClick = true });
-        Add(m, "Свой цвет…", MenuIcons.Color, () =>
+        Add(m, L.T("Свой цвет…"), MenuIcons.Color, () =>
         {
             var c = TileColor(t);
             using var picker = new F.ColorDialog { FullOpen = true, Color = D.Color.FromArgb(c.R, c.G, c.B) };
@@ -81,26 +78,26 @@ public partial class MainWindow
         }
         catch (Exception e) { Status.Text = e.Message; }
     }
-    void Camera(object s, RoutedEventArgs e) => Capture(null);
     async void Capture(Tile? target)
     {
         if (!Deck.IsEnabled) return;
-        Lock("Снимок");
+        Lock(L.T("Снимок"));
         try
         {
             do
             {
+                if (!SpoutCapture.Available()) throw new FileNotFoundException();
                 for (int i = 3; i > 0; i--)
                 {
-                    Progress.Text = (target == null ? "Снимок" : "Превью · " + DisplayLabel(target)) + "   " + i;
+                    Progress.Text = (target == null ? L.T("Снимок") : L.T("Превью · ") + DisplayLabel(target)) + "   " + i;
                     await Task.Delay(1000);
                     if (exit) return;
                 }
-                Progress.Text = "Получение кадра…";
-                var frame = await Task.Run(CaptureFrame);
+                Progress.Text = L.T("Получение кадра…");
+                var frame = await Task.Run(SpoutCapture.Read);
                 if (exit) return;
                 var crop = new CropWindow(frame, Photos, target == null ? null : DisplayLabel(target)) { Owner = this };
-                Progress.Text = "Кадрирование";
+                Progress.Text = L.T("Кадрирование");
                 if (crop.ShowDialog() != true || crop.SavedFile is not string file) break;
                 if (target != null)
                 {
@@ -108,40 +105,25 @@ public partial class MainWindow
                     cache.Remove(target.Key);
                     Draw(); Save();
                 }
-                Status.Text = "Сохранено · " + Path.GetFileName(file);
+                Status.Text = L.T("Сохранено · ") + Path.GetFileName(file);
                 if (!crop.Again) break;
             } while (!exit);
         }
-        catch (Exception e) { Status.Text = e.Message; }
-        finally { until = DateTime.Now.AddSeconds(5); Unlock(); }
-    }
-    [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr hwnd, IntPtr dc, uint flags);
-    [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr hwnd, out D.Rectangle rect);
-    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
-    static BitmapSource CaptureFrame()
-    {
-        using var studio = Process.GetProcessesByName("VTube Studio").FirstOrDefault(p => p.MainWindowHandle != IntPtr.Zero);
-        var hwnd = studio?.MainWindowHandle ?? IntPtr.Zero;
-        if (hwnd == IntPtr.Zero || IsIconic(hwnd) || !GetClientRect(hwnd, out var rect) || rect.Width <= 0 || rect.Height <= 0)
-            throw new IOException("Откройте окно VTube Studio");
-        using var bitmap = new D.Bitmap(rect.Width, rect.Height, D.Imaging.PixelFormat.Format24bppRgb);
-        using (var g = D.Graphics.FromImage(bitmap))
+        catch (Exception error) when (!exit)
         {
-            var dc = g.GetHdc();
-            try
+            Unlock();
+            ShowSheet("Spout2");
+            Rows.Children.Add(Guide(error is FileNotFoundException
+                ? L.T("В настройках VTube Studio включите вывод Spout2.")
+                : L.T("Не удалось получить кадр VTube Studio")));
+            Rows.Children.Add(Guide(L.T("Для прозрачного PNG выберите фон Color Picker, чёрный цвет и включите Transparent in capture.")));
+            Rows.Children.Add(Choice(L.T("Повторить"), () =>
             {
-                if (!PrintWindow(hwnd, dc, 3)) throw new IOException("Не удалось получить кадр VTube Studio");
-            }
-            finally { g.ReleaseHdc(dc); }
+                CloseTags(this, new());
+                Capture(target);
+            }, true));
         }
-        var data = bitmap.LockBits(rect, D.Imaging.ImageLockMode.ReadOnly, D.Imaging.PixelFormat.Format24bppRgb);
-        try
-        {
-            var result = BitmapSource.Create(rect.Width, rect.Height, 96, 96, PixelFormats.Bgr24, null,
-                data.Scan0, data.Stride * rect.Height, data.Stride);
-            result.Freeze();
-            return result;
-        }
-        finally { bitmap.UnlockBits(data); }
+        catch (Exception) when (exit) { }
+        finally { until = DateTime.Now.AddSeconds(5); if (Shade.Visibility != Visibility.Visible) Unlock(); }
     }
 }
